@@ -597,7 +597,7 @@ importChatgptBtn.addEventListener("click", async () => {
   catch { return setCloudStatus("JSONの形式が正しくありません。ChatGPTの出力をそのまま貼り付けてください。"); }
 
   const items = Array.isArray(parsed) ? parsed : [parsed];
-  if (!items.length || items.length > 30) return setCloudStatus("一度に取り込めるノートは1～30件です。");
+  if (!items.length || items.length > 100) return setCloudStatus("一度に取り込めるノートは1～100件です。");
   const allowedCategories = new Set(["basics", "arrays", "movement", "objects", "game", "scripts"]);
   const records = [];
   for (let i = 0; i < items.length; i++) {
@@ -624,8 +624,15 @@ importChatgptBtn.addEventListener("click", async () => {
   setCloudStatus("ChatGPTの内容を保存しています…");
   try {
     const rows = records.map(item => ({ ...item, user_id: authData.user.id }));
-    const { error } = await supabaseClient.from("unity_lessons").insert(rows);
-    if (error) throw error;
+    const batchSize = 50;
+    let insertedCount = 0;
+    for (let start = 0; start < rows.length; start += batchSize) {
+      const batch = rows.slice(start, start + batchSize);
+      const { error } = await supabaseClient.from("unity_lessons").insert(batch);
+      if (error) throw new Error(insertedCount + "件保存後に失敗しました：" + error.message);
+      insertedCount += batch.length;
+      setCloudStatus("保存中：" + insertedCount + " / " + rows.length + "件");
+    }
     document.getElementById("chatgptImportJson").value = "";
     await loadCloudLessons();
     setCloudStatus(`取り込み完了！${records.length}件のノートをSupabaseに保存しました。`);
